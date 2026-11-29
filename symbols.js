@@ -1,13 +1,18 @@
 (() => {
+    const ARROW_REGEX = /↗(?:\uFE0F|\uFE0E)?/g;
+
     const arrowSVG = `
-        <svg class="clean-arrow-svg" viewBox="0 0 24 24"
-             fill="none" xmlns="http://www.w3.org/2000/svg"
+        <svg class="clean-arrow-svg"
+             viewBox="0 0 24 24"
+             fill="none"
+             xmlns="http://www.w3.org/2000/svg"
              aria-hidden="true">
-            <path d="M7 17L17 7M7 7H17V17"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"/>
+            <path
+                d="M7 17L17 7M7 7H17V17"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"/>
         </svg>
     `;
 
@@ -15,7 +20,7 @@
 
     style.textContent = `
         .clean-arrow-symbol {
-            display: inline-flex;
+            display: inline-flex !important;
             align-items: center;
             justify-content: center;
             vertical-align: middle;
@@ -25,59 +30,105 @@
         .clean-arrow-svg {
             width: 1em;
             height: 1em;
-            display: block;
+            flex-shrink: 0;
+            display: none;
+            vertical-align: middle;
         }
 
-        /* Desktop: сохраняем оригинальный символ */
-        @media (min-width: 769px) {
-            .clean-arrow-svg {
-                display: none;
-            }
-        }
-
-        /* Mobile: убираем эмодзи и показываем SVG */
         @media (max-width: 768px) {
             .clean-arrow-original {
                 display: none !important;
             }
 
             .clean-arrow-svg {
-                display: block;
+                display: inline-block !important;
             }
         }
     `;
 
     document.head.appendChild(style);
 
-    const arrowRegex = /↗(?:\uFE0F|\uFE0E)?/g;
+    function replaceTextNode(node) {
+        if (!node || !node.nodeValue || !node.parentNode) return;
 
-    function replaceArrows(root) {
+        const parent = node.parentElement;
+
+        if (!parent) return;
+
+        if (
+            parent.closest(".clean-arrow-symbol") ||
+            ["SCRIPT", "STYLE", "NOSCRIPT", "TEXTAREA"].includes(
+                parent.tagName
+            )
+        ) {
+            return;
+        }
+
+        const text = node.nodeValue;
+
+        if (!text.includes("↗")) return;
+
+        const fragment = document.createDocumentFragment();
+        let lastIndex = 0;
+        let match;
+
+        ARROW_REGEX.lastIndex = 0;
+
+        while ((match = ARROW_REGEX.exec(text)) !== null) {
+            fragment.appendChild(
+                document.createTextNode(
+                    text.slice(lastIndex, match.index)
+                )
+            );
+
+            const wrapper = document.createElement("span");
+            wrapper.className = "clean-arrow-symbol";
+
+            const original = document.createElement("span");
+            original.className = "clean-arrow-original";
+            original.textContent = match[0];
+
+            wrapper.appendChild(original);
+
+            const svgTemplate = document.createElement("template");
+            svgTemplate.innerHTML = arrowSVG.trim();
+
+            wrapper.appendChild(svgTemplate.content.firstElementChild);
+
+            fragment.appendChild(wrapper);
+
+            lastIndex = match.index + match[0].length;
+        }
+
+        fragment.appendChild(
+            document.createTextNode(text.slice(lastIndex))
+        );
+
+        node.parentNode.replaceChild(fragment, node);
+    }
+
+    function processNode(root) {
+        if (!root) return;
+
+        if (root.nodeType === Node.TEXT_NODE) {
+            replaceTextNode(root);
+            return;
+        }
+
+        if (root.nodeType !== Node.ELEMENT_NODE) return;
+
+        if (
+            root.closest(".clean-arrow-symbol") ||
+            ["SCRIPT", "STYLE", "NOSCRIPT", "TEXTAREA"].includes(
+                root.tagName
+            )
+        ) {
+            return;
+        }
+
         const walker = document.createTreeWalker(
             root,
-            NodeFilter.SHOW_TEXT,
-            {
-                acceptNode(node) {
-                    const parent = node.parentElement;
-
-                    if (!parent) return NodeFilter.FILTER_REJECT;
-
-                    if (
-                        ["SCRIPT", "STYLE", "NOSCRIPT", "TEXTAREA"].includes(
-                            parent.tagName
-                        )
-                    ) {
-                        return NodeFilter.FILTER_REJECT;
-                    }
-
-                    if (!arrowRegex.test(node.nodeValue)) {
-                        arrowRegex.lastIndex = 0;
-                        return NodeFilter.FILTER_REJECT;
-                    }
-
-                    arrowRegex.lastIndex = 0;
-                    return NodeFilter.FILTER_ACCEPT;
-                }
-            }
+            NodeFilter.SHOW_TEXT
         );
 
         const nodes = [];
@@ -86,56 +137,36 @@
             nodes.push(walker.currentNode);
         }
 
-        nodes.forEach(node => {
-            const text = node.nodeValue;
-            const fragment = document.createDocumentFragment();
+        nodes.forEach(replaceTextNode);
+    }
 
-            let lastIndex = 0;
-            let match;
+    function start() {
+        processNode(document.body);
 
-            arrowRegex.lastIndex = 0;
+        const observer = new MutationObserver(mutations => {
+            mutations.forEach(mutation => {
+                mutation.addedNodes.forEach(node => {
+                    processNode(node);
+                });
 
-            while ((match = arrowRegex.exec(text)) !== null) {
-                fragment.appendChild(
-                    document.createTextNode(
-                        text.slice(lastIndex, match.index)
-                    )
-                );
+                if (mutation.type === "characterData") {
+                    processNode(mutation.target);
+                }
+            });
+        });
 
-                const wrapper = document.createElement("span");
-                wrapper.className = "clean-arrow-symbol";
-
-                const original = document.createElement("span");
-                original.className = "clean-arrow-original";
-                original.textContent = match[0];
-
-                wrapper.appendChild(original);
-
-                const svgContainer = document.createElement("span");
-                svgContainer.innerHTML = arrowSVG;
-
-                wrapper.appendChild(svgContainer.firstElementChild);
-
-                fragment.appendChild(wrapper);
-
-                lastIndex = match.index + match[0].length;
-            }
-
-            fragment.appendChild(
-                document.createTextNode(text.slice(lastIndex))
-            );
-
-            node.parentNode.replaceChild(fragment, node);
+        observer.observe(document.body, {
+            subtree: true,
+            childList: true,
+            characterData: true
         });
     }
 
-    function run() {
-        replaceArrows(document.body);
-    }
-
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", run);
+        document.addEventListener("DOMContentLoaded", start, {
+            once: true
+        });
     } else {
-        run();
+        start();
     }
 })();
