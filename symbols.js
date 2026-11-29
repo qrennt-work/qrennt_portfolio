@@ -20,18 +20,22 @@
 
     style.textContent = `
         .clean-arrow-symbol {
-            display: inline-flex !important;
+            display: inline-flex;
             align-items: center;
             justify-content: center;
             vertical-align: middle;
             line-height: 1;
         }
 
+        .clean-arrow-original {
+            display: inline;
+        }
+
         .clean-arrow-svg {
             width: 1em;
             height: 1em;
-            flex-shrink: 0;
             display: none;
+            flex-shrink: 0;
             vertical-align: middle;
         }
 
@@ -90,10 +94,12 @@
 
             wrapper.appendChild(original);
 
-            const svgTemplate = document.createElement("template");
-            svgTemplate.innerHTML = arrowSVG.trim();
+            const template = document.createElement("template");
+            template.innerHTML = arrowSVG.trim();
 
-            wrapper.appendChild(svgTemplate.content.firstElementChild);
+            wrapper.appendChild(
+                template.content.firstElementChild
+            );
 
             fragment.appendChild(wrapper);
 
